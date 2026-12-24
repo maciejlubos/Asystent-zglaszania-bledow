@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asystent zgłoszeń błędów</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app"><div class="sheet">
+    <aside class="side" id="sidebar"></aside>
+
+    <!-- Start: wybór projektu i zgoda -->
+    <main class="screen" id="view-start" hidden><div class="wrap">
+      <h1 class="hello"><mark>Dzień dobry!</mark><span>Gdzie coś nie działa?</span></h1>
+      <a class="draft" id="draft-card" href="#rozmowa" hidden>
+        <i data-icon="chat"></i><div><strong>Dokończ zgłoszenie</strong><span id="draft-info"></span></div><i data-icon="send"></i>
+      </a>
+      <div class="projects" id="projects" role="group" aria-label="Projekt, w którym wystąpił błąd"></div>
+      <div class="consent">
+        <label for="consent-check">
+          <input type="checkbox" id="consent-check">
+          <span>Zgadzam się na przetworzenie zgłoszenia przez AI (Google Gemini). Nie podam haseł, loginów ani danych osobowych – swoich ani swoich klientów.</span>
+        </label>
+        <button class="btn" id="btn-start" disabled>Rozpocznij <i data-icon="send"></i></button>
+      </div>
+      <p class="hint" id="start-hint" style="margin-top:12px"></p>
+    </div></main>
+
+    <!-- Rozmowa z asystentem -->
+    <main class="screen talk" id="view-talk" hidden>
+      <header class="talk-head">
+        <div><h1 id="chat-title"></h1><p class="hint" id="question-counter"></p></div>
+        <div class="dots" id="question-dots" aria-hidden="true"></div>
+      </header>
+      <div class="msgs" id="messages"><div class="col" id="messages-list" role="log" aria-label="Rozmowa"></div></div>
+      <div class="foot">
+        <div class="notice" id="pii-notice" hidden>
+          W rozmowie pojawiły się dane osobowe lub hasło. Nie podawaj ich – nie są potrzebne do zgłoszenia
+          i nie zostaną przeniesione do raportu. Na zrzutach ekranu zamaż takie dane przed wysłaniem.
+        </div>
+        <div class="attachment" id="attachment" hidden>
+          <img id="attachment-img" alt="Podgląd zrzutu ekranu">
+          <span>Zrzut ekranu zostanie wysłany z wiadomością</span>
+          <button type="button" class="link" id="btn-remove-attachment">Usuń zrzut</button>
+        </div>
+        <form class="composer" id="composer">
+          <button type="button" class="round" id="btn-attach" title="Dołącz zrzut ekranu (możesz też wkleić Ctrl+V)" aria-label="Dołącz zrzut ekranu"><i data-icon="clip"></i></button>
+          <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp" hidden>
+          <textarea id="message-input" rows="1" maxlength="2000" aria-label="Twoja odpowiedź" placeholder="Napisz odpowiedź"></textarea>
+          <button type="submit" class="round go" id="btn-send" title="Wyślij (Enter)" aria-label="Wyślij"><i data-icon="send"></i></button>
+        </form>
+      </div>
+    </main>
+
+    <!-- Podsumowanie zgłoszenia -->
+    <main class="screen" id="view-summary" hidden><div class="wrap narrow">
+      <h1 class="hello"><mark id="summary-title"></mark><span id="summary-subtitle"></span></h1>
+      <article class="doc" id="report-preview"></article>
+      <div class="doc-actions">
+        <p class="message" id="summary-note" hidden></p>
+        <div class="row">
+          <button class="btn" id="btn-approve"><i data-icon="check"></i>Zatwierdź zgłoszenie</button>
+          <button class="btn" id="btn-download"><i data-icon="down"></i>Pobierz .md</button>
+          <a class="btn ghost" id="btn-edit" href="#rozmowa"><i data-icon="pencil"></i><span id="btn-edit-label"></span></a>
+          <a class="btn ghost" id="btn-new" href="#start"><i data-icon="plus"></i>Nowe zgłoszenie</a>
+        </div>
+      </div>
+    </div></main>
+  </div></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/projects-data.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/gemini.js"></script>
+  <script src="js/report.js"></script>
+  <script src="js/chat.js"></script>
+</body>
+</html>

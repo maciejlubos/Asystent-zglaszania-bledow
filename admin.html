@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel – Asystent zgłoszeń błędów</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app"><div class="sheet">
+    <aside class="side" id="sidebar"></aside>
+
+    <!-- Zgłoszenia -->
+    <main class="screen" id="tab-reports" hidden>
+      <!-- Lista zgłoszeń -->
+      <section class="wrap" id="reports-list-view">
+        <h1 class="hello"><mark id="reports-count"></mark><span id="reports-waiting"></span></h1>
+        <div class="bar">
+          <label class="search"><i data-icon="search"></i><input type="search" id="reports-search" aria-label="Szukaj zgłoszenia" placeholder="Szukaj zgłoszenia"></label>
+          <select id="status-filter" class="select" aria-label="Filtruj po statusie"></select>
+          <button class="btn ghost" id="btn-export" title="Eksport zgłoszeń do pliku JSON"><i data-icon="up"></i>Eksport</button>
+          <button class="btn ghost" id="btn-import" title="Import zgłoszeń z pliku JSON"><i data-icon="down"></i>Import</button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden>
+        </div>
+        <div id="reports-groups"></div>
+        <p class="empty" id="reports-empty" hidden></p>
+      </section>
+
+      <!-- Szczegóły zgłoszenia -->
+      <section class="wrap" id="report-detail-view" hidden>
+        <button class="btn ghost" id="btn-back"><i data-icon="back"></i>Zgłoszenia</button>
+        <div class="split">
+          <article>
+            <header class="doc-head"><h1 id="detail-title"></h1><p id="detail-meta"></p></header>
+            <div class="doc" id="detail-preview"></div>
+          </article>
+          <aside>
+            <p class="lab" id="priority-label">Priorytet</p>
+            <p class="hint" id="detail-priority-ai"></p>
+            <div class="opts" id="detail-priority" role="group" aria-labelledby="priority-label"></div>
+            <p class="lab" id="status-label">Status</p>
+            <div class="opts" id="detail-status" role="group" aria-labelledby="status-label"></div>
+            <div class="stack">
+              <p class="message" id="detail-message" role="status" hidden></p>
+              <button class="btn" id="btn-detail-download"><i data-icon="down"></i>Pobierz .md</button>
+              <button class="btn ghost" id="btn-detail-copy"><i data-icon="copy"></i>Kopiuj</button>
+              <button class="btn ghost danger" id="btn-detail-delete"><i data-icon="trash"></i>Usuń</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <!-- Ustawienia -->
+    <main class="screen" id="tab-settings" hidden><div class="wrap">
+      <h1 class="hello">Ustawienia</h1>
+      <form class="form" id="settings-form" autocomplete="off">
+        <div class="field">
+          <label class="lab" for="api-key">Klucz API Google AI Studio</label>
+          <div class="row">
+            <input type="password" id="api-key" placeholder="Wklej klucz API">
+            <button type="button" class="btn ghost" id="btn-clear-key">Usuń klucz</button>
+          </div>
+          <p class="hint" id="api-key-status"></p>
+          <p class="hint">Klucz jest zapisany tylko w tej przeglądarce (localStorage). To rozwiązanie na potrzeby demo –
+            każdy z dostępem do tej przeglądarki może go odczytać.</p>
+        </div>
+        <div class="field">
+          <label class="lab" for="model">Model</label>
+          <select id="model"></select>
+          <p class="hint">W nawiasie cena płatnego planu: USD za 1 mln tokenów (wejście / wyjście).
+            Modele bez dopisku „tylko płatny” mają też darmowy limit zapytań. Jeden wywiad to zwykle kilkadziesiąt tysięcy tokenów.</p>
+        </div>
+        <div class="field">
+          <label class="lab" for="max-questions">Limit pytań w wywiadzie</label>
+          <input type="number" id="max-questions" min="3" max="15">
+        </div>
+        <div class="row">
+          <button type="submit" class="btn">Zapisz</button>
+          <button type="button" class="btn ghost" id="btn-test">Testuj połączenie</button>
+        </div>
+        <p class="message" id="settings-message" role="status" hidden></p>
+        <div class="field danger-zone">
+          <p class="lab">Dane demo</p>
+          <button type="button" class="btn ghost danger" id="btn-clear-reports">Usuń wszystkie zgłoszenia</button>
+          <p class="hint">Usuwa zgłoszenia i trwającą rozmowę z tej przeglądarki. Klucz API i ustawienia zostają.</p>
+        </div>
+      </form>
+    </div></main>
+  </div></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/gemini.js"></script>
+  <script src="js/report.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
