@@ -5,12 +5,11 @@ window.App = window.App || {};
 App.config = {
   // Ustawienia domyślne – nadpisywane przez to, co admin zapisze w panelu (localStorage).
   defaults: {
-    apiKey: '',
     model: 'gemini-3.1-flash-lite',
     maxQuestions: 8
   },
 
-  // Modele do wyboru w panelu – tekstowe modele Gemini, od najtańszego.
+  // Modele do wyboru w panelu (serwer przyjmuje tylko modele z tej listy) – tekstowe modele Gemini, od najtańszego.
   // Ceny: płatny plan Standard, USD za 1 mln tokenów (wejście / wyjście),
   // źródło: aistudio.google.com/docs/pricing, stan na 24.12.2026.
   // „tylko płatny” = model nie ma darmowego limitu, klucz musi mieć włączone płatności.

@@ -1,0 +1,22 @@
+# Uruchamiany przez /usr/local/bin/deploy-agentai na serwerze po każdym pushu na main.
+name: agentai
+services:
+  api:
+    build: .
+    container_name: agentai-api
+    restart: unless-stopped
+    env_file:
+      - path: /etc/agentai.env   # GEMINI_API_KEY, AUTH_LOGIN, AUTH_PASSWORD – poza repo i katalogiem strony
+        required: false          # bez pliku nikt się nie zaloguje
+        format: raw              # znaki takie jak $ w haśle bierzemy dosłownie
+    environment:
+      CLIENT_IP_HEADER: cf-connecting-ip   # strona stoi za Cloudflare
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    networks: [web]              # bez publikowania portów – dostęp ma tylko Caddy
+networks:
+  web:
+    external: true

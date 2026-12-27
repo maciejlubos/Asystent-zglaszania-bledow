@@ -1,9 +1,9 @@
-// Komunikacja z Google Gemini (klucz z Google AI Studio).
+// Komunikacja z Google Gemini przez nasz serwer (server/server.js) – klucz API jest tylko tam.
 // App.gemini.generate() – jedno zapytanie do modelu; App.gemini.testConnection() – test z panelu.
 window.App = window.App || {};
 
 App.gemini = (function () {
-  var API_URL = 'https://generativelanguage.googleapis.com/v1beta/models/';
+  var API_URL = 'api/generate';
   var TIMEOUT_MS = 30000;
   var RETRIES = 2; // dodatkowe próby przy przeciążeniu serwera (po 2 s i 4 s)
 
@@ -20,14 +20,18 @@ App.gemini = (function () {
     var apiMessage = (body && body.error && body.error.message) || '';
     var apiStatus = (body && body.error && body.error.status) || '';
     console.warn('Gemini API – HTTP ' + status, apiStatus, apiMessage);
-    var err = mapError(status, apiMessage, model);
+    var err = body && body.error ? mapError(status, apiStatus, apiMessage, model)
+      : GeminiError('Serwer aplikacji nie odpowiada poprawnie. Spróbuj ponownie później.', 'backend');
     err.details = 'HTTP ' + status + (apiStatus ? ' ' + apiStatus : '') + (apiMessage ? ': ' + apiMessage : '');
     return err;
   }
 
-  function mapError(status, apiMessage, model) {
-    if (status === 400 && /api key/i.test(apiMessage)) return GeminiError('Klucz API jest nieprawidłowy. Sprawdź go w panelu → Ustawienia.', 'invalid_key');
-    if (status === 401 || status === 403) return GeminiError('Klucz API jest nieprawidłowy albo nie ma dostępu do Gemini.', 'invalid_key');
+  function mapError(status, apiStatus, apiMessage, model) {
+    if (apiStatus === 'NO_KEY') return GeminiError('Asystent nie jest jeszcze skonfigurowany (brak klucza API na serwerze).', 'no_key');
+    if (apiStatus === 'TIMEOUT') return GeminiError('AI nie odpowiedziało w ciągu 30 sekund. Spróbuj ponownie.', 'timeout');
+    if (status === 413) return GeminiError('Wiadomość jest za duża. Spróbuj z mniejszym zrzutem ekranu.', 'too_large');
+    if (status === 400 && /api key/i.test(apiMessage)) return GeminiError('Klucz API ustawiony na serwerze jest nieprawidłowy.', 'invalid_key');
+    if (status === 401 || status === 403) return GeminiError('Klucz API ustawiony na serwerze jest nieprawidłowy albo nie ma dostępu do Gemini.', 'invalid_key');
     if (status === 404) return GeminiError('Nie ma modelu „' + model + '”. Sprawdź nazwę modelu w panelu → Ustawienia.', 'model_not_found');
     if (status === 429) return GeminiError('Przekroczono limit zapytań do AI. Spróbuj ponownie za chwilę.', 'rate_limit');
     if (status === 503) return GeminiError('Model „' + model + '” jest chwilowo przeciążony. Spróbuj ponownie za chwilę albo wybierz inny model w panelu → Ustawienia.', 'server');
@@ -47,22 +51,20 @@ App.gemini = (function () {
   }
 
   /**
-   * Wysyła zapytanie do Gemini.
+   * Wysyła zapytanie do Gemini (przez serwer).
    * options.system   – instrukcja systemowa (tekst)
    * options.messages – historia rozmowy
    * options.schema   – opcjonalny schemat JSON; wtedy wynik ma pole json
-   * options.apiKey / options.model – opcjonalnie zamiast zapisanych ustawień
+   * options.model    – opcjonalnie zamiast zapisanego modelu
    * Zwraca { text, json }.
    */
   function generate(options) {
     var settings = App.storage.getSettings();
-    var apiKey = (options.apiKey || settings.apiKey || '').trim();
     var model = (options.model || settings.model || '').trim();
 
-    if (!apiKey) return Promise.reject(GeminiError('Brak klucza API. Wpisz go w panelu → Ustawienia.', 'no_key'));
     if (!model) return Promise.reject(GeminiError('Brak nazwy modelu. Uzupełnij ją w panelu → Ustawienia.', 'no_model'));
 
-    var body = { contents: toContents(options.messages || []) };
+    var body = { model: model, contents: toContents(options.messages || []) };
     if (options.system) body.systemInstruction = { parts: [{ text: options.system }] };
     if (options.schema) {
       body.generationConfig = { responseMimeType: 'application/json', responseSchema: options.schema };
@@ -70,7 +72,7 @@ App.gemini = (function () {
 
     // Przeciążenie serwera (HTTP 5xx) jest zwykle chwilowe – ponawiamy automatycznie.
     function attempt(retriesLeft, delayMs) {
-      return requestOnce(apiKey, model, body, options).catch(function (err) {
+      return requestOnce(model, body, options).catch(function (err) {
         if (err.code !== 'server' || retriesLeft === 0) throw err;
         console.warn('Gemini: ponawiam za ' + delayMs + ' ms (pozostało prób: ' + retriesLeft + ')');
         return new Promise(function (resolve) { setTimeout(resolve, delayMs); })
@@ -80,23 +82,27 @@ App.gemini = (function () {
     return attempt(RETRIES, 2000);
   }
 
-  function requestOnce(apiKey, model, body, options) {
+  function requestOnce(model, body, options) {
     var controller = new AbortController();
     var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
 
-    return fetch(API_URL + encodeURIComponent(model) + ':generateContent', {
+    return fetch(API_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: controller.signal
     })
       .catch(function (err) {
         if (err.name === 'AbortError') throw GeminiError('AI nie odpowiedziało w ciągu 30 sekund. Spróbuj ponownie.', 'timeout');
-        throw GeminiError('Brak połączenia z internetem albo usługa AI jest niedostępna.', 'network');
+        throw GeminiError('Brak połączenia z internetem albo serwer aplikacji jest niedostępny.', 'network');
       })
       .then(function (response) {
         return response.json().catch(function () { return null; }).then(function (data) {
-          if (!response.ok) throw toFriendlyError(response.status, data, model);
+          if (data && data.error && data.error.status === 'LOGIN_REQUIRED') {
+            location.href = 'login'; // sesja wygasła; rozmowa jest zapisana i wróci po zalogowaniu
+            throw GeminiError('Sesja wygasła. Zaloguj się ponownie.', 'login_required');
+          }
+          if (!response.ok || !data) throw toFriendlyError(response.status, data, model);
           return data;
         });
       })
@@ -119,14 +125,25 @@ App.gemini = (function () {
       .finally(function () { clearTimeout(timer); });
   }
 
-  // Krótkie zapytanie testowe z panelu. Może użyć klucza wpisanego, ale jeszcze niezapisanego.
-  function testConnection(apiKey, model) {
+  // Krótkie zapytanie testowe z panelu.
+  function testConnection(model) {
     return generate({
-      apiKey: apiKey,
       model: model,
       messages: [{ role: 'user', text: 'Odpowiedz jednym słowem: OK' }]
     });
   }
 
-  return { generate: generate, testConnection: testConnection };
+  // Czy serwer ma ustawiony klucz: true / false (także gdy serwer nie odpowiada).
+  var statusPromise = null;
+  function isConfigured() {
+    if (!statusPromise) {
+      statusPromise = fetch('api/status')
+        .then(function (r) { return r.json(); })
+        .then(function (data) { return data.configured === true; })
+        .catch(function () { return false; });
+    }
+    return statusPromise;
+  }
+
+  return { generate: generate, testConnection: testConnection, isConfigured: isConfigured };
 })();

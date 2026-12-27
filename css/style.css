@@ -205,3 +205,17 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   .pills { grid-column: 2; justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } .bot.typing::after { content: "…"; } }
+
+/* ---------- Logowanie ---------- */
+.login { min-height: 100%; display: grid; place-items: center; padding: 18px; }
+.login-card {
+  width: 100%; max-width: 430px; display: grid; gap: 20px; padding: 36px;
+  background: var(--sheet); border-radius: 18px; box-shadow: 0 24px 60px rgba(32, 78, 112, .16);
+}
+.login-card .logo { padding: 0; }
+.login-card .hello { font-size: 28px; margin: 8px 0 4px; }
+.login-card .hello mark { margin-left: 0; }
+.login-card .hello span { font-size: 18px; margin-top: 12px; }
+.login-card .btn { margin-top: 6px; }
+.logout { width: 100%; }
+@media (max-width: 900px) { .login-card { padding: 28px 22px; } .logout { width: auto; } }

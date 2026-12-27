@@ -19,6 +19,13 @@ App.storage = (function () {
     localStorage.setItem(key, JSON.stringify(value));
   }
 
+  // Starsze wersje trzymały tu klucz API – usuwamy go z przeglądarki.
+  var saved = read(KEYS.settings, null);
+  if (saved && 'apiKey' in saved) {
+    delete saved.apiKey;
+    write(KEYS.settings, saved);
+  }
+
   // --- Ustawienia ---
   function getSettings() {
     return Object.assign({}, App.config.defaults, read(KEYS.settings, {}));

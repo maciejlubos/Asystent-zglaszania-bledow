@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Logowanie – Asystent zgłoszeń błędów</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="css/style.css?v=2">
+</head>
+<body>
+  <main class="login">
+    <form class="login-card" method="post" action="login">
+      <div class="logo">
+        <b><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg></b>
+        Asystent zgłoszeń błędów
+      </div>
+      <h1 class="hello"><mark>Dzień dobry!</mark><span>Zaloguj się, aby przejść dalej.</span></h1>
+      <!--MESSAGE-->
+      <div class="field">
+        <label class="lab" for="login">Login</label>
+        <input id="login" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      </div>
+      <div class="field">
+        <label class="lab" for="password">Hasło</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="btn">Zaloguj się</button>
+    </form>
+  </main>
+</body>
+</html>

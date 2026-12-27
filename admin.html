@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Panel – Asystent zgłoszeń błędów</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
   <div class="app"><div class="sheet">
@@ -57,14 +57,9 @@
       <h1 class="hello">Ustawienia</h1>
       <form class="form" id="settings-form" autocomplete="off">
         <div class="field">
-          <label class="lab" for="api-key">Klucz API Google AI Studio</label>
-          <div class="row">
-            <input type="password" id="api-key" placeholder="Wklej klucz API">
-            <button type="button" class="btn ghost" id="btn-clear-key">Usuń klucz</button>
-          </div>
-          <p class="hint" id="api-key-status"></p>
-          <p class="hint">Klucz jest zapisany tylko w tej przeglądarce (localStorage). To rozwiązanie na potrzeby demo –
-            każdy z dostępem do tej przeglądarki może go odczytać.</p>
+          <p class="lab">Klucz API Google AI Studio</p>
+          <p class="hint" id="api-key-status">Sprawdzanie…</p>
+          <p class="hint">Klucz ustawia administrator w zmiennej GEMINI_API_KEY na serwerze. Nie trafia do przeglądarki.</p>
         </div>
         <div class="field">
           <label class="lab" for="model">Model</label>
@@ -84,17 +79,17 @@
         <div class="field danger-zone">
           <p class="lab">Dane demo</p>
           <button type="button" class="btn ghost danger" id="btn-clear-reports">Usuń wszystkie zgłoszenia</button>
-          <p class="hint">Usuwa zgłoszenia i trwającą rozmowę z tej przeglądarki. Klucz API i ustawienia zostają.</p>
+          <p class="hint">Usuwa zgłoszenia i trwającą rozmowę z tej przeglądarki. Ustawienia zostają.</p>
         </div>
       </form>
     </div></main>
   </div></div>
 
-  <script src="js/config.js"></script>
-  <script src="js/storage.js"></script>
-  <script src="js/ui.js"></script>
-  <script src="js/gemini.js"></script>
-  <script src="js/report.js"></script>
-  <script src="js/admin.js"></script>
+  <script src="js/config.js?v=2"></script>
+  <script src="js/storage.js?v=2"></script>
+  <script src="js/ui.js?v=2"></script>
+  <script src="js/gemini.js?v=2"></script>
+  <script src="js/report.js?v=2"></script>
+  <script src="js/admin.js?v=2"></script>
 </body>
 </html>

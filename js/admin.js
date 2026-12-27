@@ -3,7 +3,6 @@ window.App = window.App || {};
 
 (function () {
   var form = document.getElementById('settings-form');
-  var keyInput = document.getElementById('api-key');
   var keyStatus = document.getElementById('api-key-status');
   var modelInput = document.getElementById('model');
   var maxInput = document.getElementById('max-questions');
@@ -29,10 +28,6 @@ window.App = window.App || {};
   });
 
   // --- Ustawienia ---
-  function maskKey(key) {
-    return key.length <= 8 ? '••••' : key.slice(0, 4) + '…' + key.slice(-4);
-  }
-
   function showMessage(text, type) {
     message.textContent = text;
     message.className = 'message ' + (type || '');
@@ -54,12 +49,9 @@ window.App = window.App || {};
     });
   }
 
-  // Pole klucza zawsze zostaje puste – zapisany klucz pokazujemy tylko jako maskę.
   function loadSettings() {
     var s = App.storage.getSettings();
     fillModelSelect(s.model);
-    keyInput.value = '';
-    keyStatus.textContent = s.apiKey ? 'Zapisany klucz: ' + maskKey(s.apiKey) + ' (wpisz nowy, aby go zmienić)' : 'Brak zapisanego klucza.';
     modelInput.value = s.model;
     maxInput.value = s.maxQuestions;
   }
@@ -71,8 +63,6 @@ window.App = window.App || {};
     if (isNaN(max) || max < 3 || max > 15) { showMessage('Limit pytań musi być liczbą od 3 do 15.', 'error'); return; }
 
     var changes = { model: modelInput.value.trim(), maxQuestions: max };
-    var newKey = keyInput.value.trim();
-    if (newKey) changes.apiKey = newKey; // puste pole = zostaw dotychczasowy klucz
 
     App.storage.saveSettings(changes);
     loadSettings();
@@ -80,21 +70,11 @@ window.App = window.App || {};
     App.ui.renderSidebar('admin', 'settings');
   });
 
-  document.getElementById('btn-clear-key').addEventListener('click', function () {
-    if (!App.storage.getSettings().apiKey) { showMessage('Brak zapisanego klucza.', ''); return; }
-    if (!confirm('Usunąć zapisany klucz API z tej przeglądarki?')) return;
-    App.storage.saveSettings({ apiKey: '' });
-    loadSettings();
-    showMessage('Klucz usunięty.', 'success');
-    App.ui.renderSidebar('admin', 'settings');
-  });
-
-  // Test używa klucza wpisanego w polu (jeśli jest), w przeciwnym razie zapisanego.
   testButton.addEventListener('click', function () {
     var model = modelInput.value.trim();
     testButton.disabled = true;
     showMessage('Łączenie z AI…', '');
-    App.gemini.testConnection(keyInput.value.trim() || undefined, model || undefined)
+    App.gemini.testConnection(model || undefined)
       .then(function () {
         showMessage('✅ Połączenie działa (model: ' + (model || App.storage.getSettings().model) + ').', 'success');
       })
@@ -330,6 +310,9 @@ window.App = window.App || {};
 
   App.ui.fillIcons();
   loadSettings();
+  App.gemini.isConfigured().then(function (ok) {
+    keyStatus.textContent = ok ? 'Klucz jest ustawiony na serwerze.' : 'Brak klucza na serwerze albo serwer nie odpowiada.';
+  });
   renderReports();
   showTab();
 })();

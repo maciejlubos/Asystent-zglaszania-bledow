@@ -16,6 +16,7 @@ App.ui = (function () {
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
     search: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
     file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+    exit: '<path d="M14 4H6v16h8M10 12h10M16 8l4 4-4 4"/>',
     pencil: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>',
     // Ikony projektów – klucz to id projektu; nowe projekty dostają ikonę „file”.
     fitplan: '<rect x="7" y="7" width="10" height="10" rx="3"/><path d="M9 7V3h6v4M9 17v4h6v-4M12 10v2l1.5 1"/>',
@@ -41,13 +42,17 @@ App.ui = (function () {
     return d >= 2 && d <= 4 && !(h >= 12 && h <= 14) ? few : many;
   }
 
+  var aiReady = null; // null = jeszcze nie wiemy (czekamy na odpowiedź serwera)
+  function aiLabel() {
+    return aiReady === null ? 'Łączenie…' : aiReady ? 'Asystent aktywny' : 'Asystent niedostępny';
+  }
+
   // page: 'chat' | 'admin'; active: 'start' | 'talk' | 'reports' | 'settings'
   function renderSidebar(page, active) {
     var chat = page === 'chat' ? '' : 'index.html';
     var admin = page === 'admin' ? '' : 'admin.html';
     var draft = App.storage.getDraft();
     var step = draft && draft.step;
-    var hasKey = !!App.storage.getSettings().apiKey;
 
     function item(key, href, label, extra) {
       return '<a class="item' + (key === active ? ' on" aria-current="page' : '') + '" href="' + href + '" data-nav="' + key + '">' + label + extra + '</a>';
@@ -65,7 +70,15 @@ App.ui = (function () {
         item('settings', admin + '#settings', 'Ustawienia', icon('gear')) +
       '</nav>' +
       '<div class="privacy"><strong>Bez haseł i danych osobowych</strong>Zgłoszenie przetwarza AI (Google Gemini).' +
-        '<span class="online' + (hasKey ? '' : ' off') + '">' + (hasKey ? 'Asystent aktywny' : 'Brak klucza API') + '</span></div>';
+        '<span class="online' + (aiReady ? '' : ' off') + '" id="ai-status">' + aiLabel() + '</span></div>' +
+      '<form method="post" action="logout"><button type="submit" class="item logout">Wyloguj się' + icon('exit') + '</button></form>';
+
+    if (aiReady === null) App.gemini.isConfigured().then(function (ok) {
+      aiReady = ok;
+      var status = document.getElementById('ai-status');
+      status.textContent = aiLabel();
+      status.classList.toggle('off', !ok);
+    });
 
     // Na telefonie menu jest poziomym paskiem – przewijamy go do aktywnej pozycji.
     var side = document.getElementById('sidebar');
