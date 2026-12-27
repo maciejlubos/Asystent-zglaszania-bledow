@@ -66,7 +66,7 @@ App.ui = (function () {
         (step === 'done' ? item('talk', chat + '#podsumowanie', 'Zapisane zgłoszenie', icon('check')) : '') +
       '</nav>' +
       '<nav aria-label="Panel kierownika"><h2>Panel kierownika</h2>' +
-        item('reports', admin + '#reports', 'Zgłoszenia', '<span class="count">' + App.storage.getReports().length + '</span>') +
+        item('reports', admin + '#reports', 'Zgłoszenia', '<span class="count">' + (App.storage.reportsLoaded() ? App.storage.getReports().length : '…') + '</span>') +
         item('settings', admin + '#settings', 'Ustawienia', icon('gear')) +
       '</nav>' +
       '<div class="privacy"><strong>Bez haseł i danych osobowych</strong>Zgłoszenie przetwarza AI (Google Gemini).' +

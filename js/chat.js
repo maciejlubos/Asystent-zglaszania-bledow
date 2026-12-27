@@ -21,6 +21,8 @@ window.App = window.App || {};
 
   var state;           // stan rozmowy – zapisywany jako draft w localStorage
   var busy = false;    // trwa zapytanie do AI (nie zapisujemy)
+  var saving = false;  // trwa zapis zgłoszenia na serwerze (nie zapisujemy)
+  var saveError = '';  // ostatni błąd zapisu zgłoszenia
   var chosenId = '';   // projekt zaznaczony na ekranie startowym (jeszcze bez rozmowy)
 
   // Zrzuty ekranu trzymamy tylko w pamięci (localStorage ma ok. 5 MB) – w historii zostaje znacznik hasImage.
@@ -118,6 +120,7 @@ window.App = window.App || {};
 
     busy = true;
     state.error = '';
+    saveError = '';
     var current = state; // odpowiedź na porzuconą rozmowę ignorujemy
     render();
 
@@ -178,6 +181,7 @@ window.App = window.App || {};
     state = newState(true);
     state.projectId = chosenId;
     busy = false;
+    saveError = '';
     sendingImage = null;
     setAttachment(null);
     el.input.value = '';
@@ -210,7 +214,7 @@ window.App = window.App || {};
 
   function sendMessage(text) {
     text = text.trim();
-    if ((!text && !pendingImage) || busy) return;
+    if ((!text && !pendingImage) || busy || saving) return;
     if (!text) text = 'Załączam zrzut ekranu.';
 
     var found = detectSensitive(text);
@@ -279,26 +283,51 @@ window.App = window.App || {};
     if (el.input.value) el.input.style.height = Math.min(el.input.scrollHeight, 140) + 'px';
   }
 
-  // Zatwierdzenie podsumowania: zapis zgłoszenia, od tej chwili raport jest gotowy do pobrania.
+  // Zatwierdzenie podsumowania: plik .md trafia na serwer i dopiero wtedy zgłoszenie jest zapisane.
   function approve() {
-    if (state.step !== 'summary' || busy) return;
-    var report = App.report.build({
-      state: state,
-      project: getProject(),
-      clientId: App.report.nextClientId(),
-      finishedAt: Date.now()
-    });
-    report = App.storage.saveReport(report);
-    state.step = 'done';
-    state.reportId = report.id;
-    state.messages.push({
-      role: 'model', local: true,
-      text: 'Dziękuję! Zgłoszenie zostało zapisane i trafi do kierownika projektu.' +
-            (report.complete ? '' : ' Może się z Tobą skontaktować, bo części informacji zabrakło.')
-    });
+    if (state.step !== 'summary' || busy || saving) return;
+    var current = state;
+    var project = getProject();
+    if (!state.reportId) state.reportId = App.storage.newReportId(); // przy ponowieniu ten sam plik
+    var finishedAt = Date.now();
+    var report;
+    saving = true;
+    saveError = '';
     save();
     render();
-    el.viewSummary.scrollTop = 0;
+
+    // Świeża lista jest potrzebna do nadania kolejnego numeru klienta.
+    App.storage.loadReports()
+      .then(function () {
+        var existing = App.storage.getReport(current.reportId); // zapisane, ale odpowiedź serwera nie dotarła
+        report = App.report.build({
+          state: current,
+          project: project,
+          clientId: existing ? existing.clientId : App.report.nextClientId(),
+          finishedAt: finishedAt
+        });
+        report.id = current.reportId;
+        return App.storage.saveReport(report);
+      })
+      .then(function () {
+        if (state !== current) return;
+        state.step = 'done';
+        state.messages.push({
+          role: 'model', local: true,
+          text: 'Dziękuję! Zgłoszenie zostało zapisane i trafi do kierownika projektu.' +
+                (report.complete ? '' : ' Może się z Tobą skontaktować, bo części informacji zabrakło.')
+        });
+        save();
+      })
+      .catch(function (err) {
+        console.warn('Zapis zgłoszenia:', err);
+        if (state === current) saveError = err.message;
+      })
+      .finally(function () {
+        saving = false;
+        render();
+        if (state === current && state.step === 'done') el.viewSummary.scrollTop = 0;
+      });
   }
 
   function downloadReport() {
@@ -412,7 +441,7 @@ window.App = window.App || {};
     for (var i = 0; i < max; i++) dots += '<i' + (i < filled ? ' class="d"' : '') + '></i>';
     el.dots.innerHTML = dots;
 
-    var canWrite = state.step !== 'done' && !busy && !state.error;
+    var canWrite = state.step !== 'done' && !busy && !saving && !state.error;
     el.input.disabled = !canWrite;
     el.btnSend.disabled = !canWrite;
     el.btnAttach.disabled = !canWrite;
@@ -432,18 +461,20 @@ window.App = window.App || {};
 
     el.summaryTitle.textContent = done ? 'Dziękujemy!' : ready ? 'Prawie gotowe.' : 'Tyle już wiemy.';
     el.summarySubtitle.textContent = done ? 'Zgłoszenie jest zapisane.' : ready ? 'Czy wszystko się zgadza?' : 'Zgłoszenie jeszcze powstaje.';
-    el.preview.innerHTML = report ? App.report.toDocument(report, 'client') : '<p>Nie znaleziono zapisanego zgłoszenia. Mogło zostać usunięte w panelu.</p>';
+    el.preview.innerHTML = report ? App.report.toDocument(report, 'client') : '<p>' + (App.storage.reportsLoaded() ? 'Nie znaleziono zapisanego zgłoszenia. Mogło zostać usunięte w panelu.' : 'Wczytywanie zgłoszenia…') + '</p>';
 
     var note = '';
     if (done && report) note = 'Zgłoszenie trafi do kierownika projektu.' + (report.complete ? '' : ' Może się z Tobą skontaktować, bo części informacji zabrakło.');
     else if (ready && state.error) note = 'Ostatnia poprawka nie dotarła do asystenta. Wróć do rozmowy i spróbuj ponownie.';
     else if (ready && busy) note = 'Asystent wprowadza poprawkę…';
+    else if (ready && saving) note = 'Zapisywanie zgłoszenia…';
+    else if (ready && saveError) note = 'Zgłoszenie nie zostało zapisane. ' + saveError + ' Kliknij „Zatwierdź zgłoszenie”, aby spróbować ponownie.';
     el.summaryNote.textContent = note;
-    el.summaryNote.className = 'message' + (done ? ' success' : state.error ? ' error' : '');
+    el.summaryNote.className = 'message' + (done ? ' success' : state.error || saveError ? ' error' : '');
     el.summaryNote.hidden = !note;
 
     el.btnApprove.hidden = !ready;
-    el.btnApprove.disabled = busy || !!state.error;
+    el.btnApprove.disabled = busy || saving || !!state.error;
     el.btnDownload.hidden = !(done && report);
     el.btnEdit.hidden = done;
     el.btnEditLabel.textContent = ready ? 'Popraw coś' : 'Wróć do rozmowy';
@@ -522,6 +553,7 @@ window.App = window.App || {};
     if (state.projectId && !getProject()) state = newState(state.consent); // projekt usunięty z listy
     el.consentCheck.checked = !!state.consent;
     render();
+    App.storage.loadReports().then(render).catch(function (err) { console.warn('Lista zgłoszeń:', err); });
   }
 
   init();

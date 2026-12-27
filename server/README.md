@@ -25,6 +25,10 @@ do `/api/generate`, a serwer dokłada klucz i przekazuje je do Google.
           reverse_proxy agentai-api:3000
       }
 
+- Panel pokazuje wszystkie pliki `.md` z tego katalogu, a usunięcie zgłoszenia kasuje plik. Dane dla panelu
+  (status, priorytet) są w komentarzu `<!-- zgl:... -->` na końcu pliku – nie usuwaj go przy ręcznej edycji.
+- Zgłoszenia `.md` są w `/opt/agentai/zgloszenia` (ignorowany przez git, deploy go nie rusza). Katalog musi
+  należeć do użytkownika kontenera: `install -d -o 1000 -g 1000 -m 750 /opt/agentai/zgloszenia`.
 - Po zmianie plików w `css/` lub `js/` podbij `?v=` w plikach HTML, bo przeglądarki mogą mieć stare wersje.
 
 Zmiana klucza lub hasła: popraw plik, a potem `cd /opt/agentai && docker compose up -d --force-recreate`.

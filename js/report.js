@@ -156,10 +156,27 @@ App.report = (function () {
 
   // Krótki tytuł zgłoszenia: pierwsze zdanie opisu, a gdy go brak – nazwa modułu.
   function title(report) {
+    if (!report.fields) {
+      var heading = report.markdown.match(/^#+\s+(.+)$/m);
+      return heading ? heading[1].trim() : report.file || 'Zgłoszenie';
+    }
     var text = ((report.fields && report.fields.opis) || '').trim();
     var first = text.split(/[.!?](?=\s|$)|\n/)[0].trim();
     if (!first) return 'Zgłoszenie: ' + (report.module || cfg.unknownModule);
     return first.length > 110 ? first.slice(0, 110).replace(/\s+\S*$/, '') + '…' : first;
+  }
+
+  // Krótkie podsumowanie na listę: dalszy ciąg opisu, a gdy go brak – co się dzieje i czego oczekuje klient.
+  function summary(report) {
+    if (!report.fields) {
+      return report.markdown.split('\n').filter(function (l) { return l.trim() && !/^(#|---)/.test(l); })
+        .slice(0, 3).join(' ').replace(/\*\*/g, '');
+    }
+    var f = report.fields;
+    var opis = (f.opis || '').trim();
+    var first = title(report);
+    var rest = opis.indexOf(first) === 0 ? opis.slice(first.length).replace(/^[.!?\s]+/, '') : opis;
+    return [rest, f.faktyczne !== opis && f.faktyczne, f.oczekiwane && 'Oczekiwane: ' + f.oczekiwane].filter(Boolean).join(' ');
   }
 
   // Nagłówki dokumentu: [pole, dla klienta, dla kierownika projektu]
@@ -200,7 +217,48 @@ App.report = (function () {
   }
 
   function fileName(report) {
+    if (!report.projectId || !report.clientId) return report.file; // plik wgrany ręcznie
     return 'zgloszenie-' + report.projectId + '-' + report.createdAt.slice(0, 10) + '-' + report.clientId + '.md';
+  }
+
+  // Nazwa pliku na serwerze – z id, bo numery klientów (K001…) mogą się powtarzać między przeglądarkami.
+  function serverFileName(report) {
+    return (fileName(report).replace(/\.md$/, '') + '-' + report.id).replace(/[^A-Za-z0-9-]/g, '-') + '.md';
+  }
+
+  // Plik na serwerze = raport + dane dla panelu (status, priorytet, pola) w niewidocznym komentarzu na końcu.
+  var META = /\n*<!-- zgl:(\{.*\}) -->\s*$/;
+
+  function toFile(report) {
+    var meta = Object.assign({}, report);
+    delete meta.markdown;
+    delete meta.file;
+    // Znaki <, > i - zapisane jako \uXXXX nie zamkną komentarza przed czasem.
+    var json = JSON.stringify(meta).replace(/[<>]|--/g, function (s) {
+      return s.replace(/./g, function (c) { return '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'); });
+    });
+    return report.markdown.replace(/\s*$/, '\n') + '\n<!-- zgl:' + json + ' -->\n';
+  }
+
+  // Odczytuje plik z serwera. Plik .md bez danych (np. wgrany ręcznie) też trafia na listę.
+  function fromFile(file) {
+    var match = file.content.match(META);
+    var meta = {};
+    if (match) {
+      try { meta = JSON.parse(match[1]) || {}; } catch (e) { console.warn('Uszkodzone dane w pliku ' + file.name, e); }
+    }
+    var report = {};
+    Object.keys(meta).forEach(function (k) { if (k !== 'fields' && typeof meta[k] !== 'object') report[k] = meta[k]; });
+    if (meta.fields && typeof meta.fields === 'object') {
+      report.fields = {};
+      cfg.reportFields.forEach(function (f) { if (meta.fields[f.key]) report.fields[f.key] = String(meta.fields[f.key]); });
+    }
+    report.id = String(meta.id || file.name);
+    report.file = file.name;
+    report.createdAt = isNaN(Date.parse(meta.createdAt)) ? file.modifiedAt : String(meta.createdAt);
+    report.status = meta.status || 'Nowe';
+    report.markdown = match ? file.content.slice(0, match.index) + '\n' : file.content;
+    return report;
   }
 
   // Pobranie pliku .md – działa także przy otwieraniu aplikacji z pliku (file://).
@@ -218,6 +276,6 @@ App.report = (function () {
 
   return {
     build: build, toMarkdown: toMarkdown, toDocument: toDocument, title: title, download: download,
-    fileName: fileName, nextClientId: nextClientId, formatDate: formatDate, formatDuration: formatDuration
+    fileName: fileName, serverFileName: serverFileName, toFile: toFile, fromFile: fromFile, summary: summary, nextClientId: nextClientId, formatDate: formatDate, formatDuration: formatDuration
   };
 })();

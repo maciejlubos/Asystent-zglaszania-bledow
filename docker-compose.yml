@@ -11,6 +11,8 @@ services:
         format: raw              # znaki takie jak $ w haśle bierzemy dosłownie
     environment:
       CLIENT_IP_HEADER: cf-connecting-ip   # strona stoi za Cloudflare
+    volumes:
+      - ./zgloszenia:/app/zgloszenia   # zgłoszenia .md; katalog musi należeć do uid 1000
     init: true
     read_only: true
     cap_drop: [ALL]

@@ -37,6 +37,11 @@ sandbox.window.App = sandbox.App;
 vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js/config.js'), 'utf8'), sandbox);
 const MODELS = new Set(sandbox.App.config.models.map((m) => m.id));
 
+// Zgłoszenia .md – katalog ignorowany przez git, na serwerze podmontowany z dysku.
+const REPORTS_DIR = process.env.REPORTS_DIR || path.join(ROOT, 'zgloszenia');
+const REPORT_NAME = /^[A-Za-z0-9][\w-]{0,180}\.md$/;
+const MAX_REPORT = 200 * 1024;
+
 const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
 
 function sendJson(res, status, data) {
@@ -138,6 +143,58 @@ async function generate(req, res) {
   }
 }
 
+// Wszystkie pliki .md z katalogu zgłoszeń, z treścią.
+async function listReports(res) {
+  const names = await fs.promises.readdir(REPORTS_DIR).catch((err) => {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  });
+  const reports = await Promise.all(names.filter((n) => REPORT_NAME.test(n)).map(async (name) => {
+    try {
+      const file = path.join(REPORTS_DIR, name);
+      const stat = await fs.promises.lstat(file);
+      if (!stat.isFile()) return null;
+      return { name, modifiedAt: stat.mtime.toISOString(), content: await fs.promises.readFile(file, 'utf8') };
+    } catch (err) {
+      if (err.code !== 'ENOENT') console.error('Nie udało się odczytać ' + name + ':', err.message);
+      return null; // np. plik usunięty w międzyczasie
+    }
+  }));
+  sendJson(res, 200, { reports: reports.filter(Boolean) });
+}
+
+async function deleteReport(res, name) {
+  if (!REPORT_NAME.test(name)) return sendError(res, 400, 'INVALID_ARGUMENT', 'Niepoprawna nazwa zgłoszenia.');
+  try {
+    await fs.promises.unlink(path.join(REPORTS_DIR, name));
+  } catch (err) {
+    if (err.code !== 'ENOENT') { // brak pliku = już usunięty
+      console.error('Nie udało się usunąć zgłoszenia:', err.message);
+      return sendError(res, 500, 'DELETE_FAILED', 'Serwer nie usunął pliku.');
+    }
+  }
+  sendJson(res, 200, { deleted: name });
+}
+
+// Zapisuje zgłoszenie do pliku; ponowny zapis pod tą samą nazwą (np. zmiana priorytetu) go nadpisuje.
+async function saveReport(req, res, name) {
+  if (!REPORT_NAME.test(name)) return sendError(res, 400, 'INVALID_ARGUMENT', 'Niepoprawna nazwa zgłoszenia.');
+  const markdown = await readBody(req, MAX_REPORT);
+  if (!markdown.trim()) return sendError(res, 400, 'INVALID_ARGUMENT', 'Puste zgłoszenie.');
+  const target = path.join(REPORTS_DIR, name);
+  const temp = target + '.' + process.pid + '-' + Date.now() + '.tmp';
+  try {
+    await fs.promises.mkdir(REPORTS_DIR, { recursive: true });
+    await fs.promises.writeFile(temp, markdown, { mode: 0o640 });
+    await fs.promises.rename(temp, target); // podmiana na koniec, żeby nie zostawić urwanego pliku
+  } catch (err) {
+    console.error('Nie udało się zapisać zgłoszenia:', err.message);
+    fs.promises.unlink(temp).catch(() => {});
+    return sendError(res, 500, 'SAVE_FAILED', 'Serwer nie zapisał pliku.');
+  }
+  sendJson(res, 200, { saved: name });
+}
+
 // --- Logowanie ---
 const LOGIN_PAGE = fs.readFileSync(path.join(ROOT, 'login.html'), 'utf8');
 
@@ -192,6 +249,9 @@ function handle(req, res) {
   }
   if (pathname === '/logout' && req.method === 'POST') return redirect(res, 'login', auth.clearCookie(req));
   if (pathname === '/api/generate' && req.method === 'POST') return generate(req, res);
+  if (pathname === '/api/reports' && isRead) return listReports(res);
+  if (pathname.startsWith('/api/reports/') && req.method === 'DELETE') return deleteReport(res, pathname.slice('/api/reports/'.length));
+  if (pathname.startsWith('/api/reports/') && req.method === 'PUT') return saveReport(req, res, pathname.slice('/api/reports/'.length));
   // Front dowiaduje się tylko, czy klucz jest ustawiony – nigdy jaki.
   if (pathname === '/api/status' && isRead) return sendJson(res, 200, { configured: !!API_KEY });
   if (pathname.startsWith('/api/')) return sendError(res, 404, 'NO_ENDPOINT', 'Nie ma takiego adresu.');

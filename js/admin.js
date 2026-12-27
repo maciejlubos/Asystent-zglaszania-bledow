@@ -24,7 +24,7 @@ window.App = window.App || {};
   // Kliknięcie „Zgłoszenia” w menu zawsze wraca do listy, także z otwartych szczegółów.
   document.getElementById('sidebar').addEventListener('click', function (e) {
     var link = e.target.closest('[data-nav="reports"]');
-    if (link) { selectedId = null; renderReports(); }
+    if (link) { selectedId = null; refresh(); }
   });
 
   // --- Ustawienia ---
@@ -85,13 +85,24 @@ window.App = window.App || {};
   });
 
   document.getElementById('btn-clear-reports').addEventListener('click', function () {
-    var count = App.storage.getReports().length;
-    if (!confirm('Usunąć wszystkie zgłoszenia (' + count + ') i trwającą rozmowę z tej przeglądarki? Tego nie da się cofnąć.')) return;
-    App.storage.getReports().forEach(function (r) { App.storage.deleteReport(r.id); });
-    App.storage.clearDraft();
-    selectedId = null;
-    renderReports();
-    showMessage('Usunięto zgłoszenia: ' + count + '.', 'success');
+    var button = this;
+    button.disabled = true;
+    showMessage('Sprawdzanie zgłoszeń…', '');
+    App.storage.loadReports().then(function () {
+      var ids = App.storage.getReports().map(function (r) { return r.id; });
+      message.hidden = true;
+      if (!confirm('Trwale usunąć z serwera WSZYSTKIE zgłoszenia (' + ids.length + '), także od innych klientów, i trwającą rozmowę z tej przeglądarki? Tego nie da się cofnąć.')) return;
+      return Promise.all(ids.map(App.storage.deleteReport)).then(function () {
+        App.storage.clearDraft();
+        showMessage('Usunięto zgłoszenia: ' + ids.length + '.', 'success');
+      });
+    }).catch(function (err) {
+      showMessage('Nie udało się usunąć wszystkich zgłoszeń. ' + err.message, 'error');
+    }).finally(function () {
+      button.disabled = false;
+      selectedId = null;
+      renderReports();
+    });
   });
 
   // ---------- Zgłoszenia ----------
@@ -136,14 +147,35 @@ window.App = window.App || {};
   }
 
   function taskHtml(r) {
+    var summary = App.report.summary(r);
     return '<button type="button" class="task" data-id="' + escapeHtml(r.id) + '">' +
       '<i class="dot ' + (priorityClass[r.priority] || '') + '"></i>' +
       '<span><strong>' + escapeHtml(App.report.title(r)) + '</strong><small>' +
-        escapeHtml([r.projectName, r.module, r.clientId, App.report.formatDate(r.createdAt)].filter(Boolean).join(' · ')) + '</small></span>' +
+        escapeHtml([r.projectName || r.file, r.module, r.clientId, App.report.formatDate(r.createdAt)].filter(Boolean).join(' · ')) + '</small>' +
+        (summary ? '<em>' + escapeHtml(summary) + '</em>' : '') + '</span>' +
       '<span class="pills">' + pill(r.priority, priorityClass[r.priority]) + pill(r.status, statusClass[r.status]) + '</span></button>';
   }
 
+  var loadError = '';
+
+  // Pobiera aktualną listę plików z serwera.
+  function refresh() {
+    renderReports();
+    return App.storage.loadReports()
+      .then(function () { loadError = ''; })
+      .catch(function (err) { loadError = err.message; })
+      .then(renderReports);
+  }
+
   function renderList() {
+    if (loadError || !App.storage.reportsLoaded()) {
+      $('reports-count').textContent = 'Zgłoszenia';
+      $('reports-waiting').textContent = loadError ? 'Nie udało się ich wczytać.' : 'Wczytywanie…';
+      $('reports-groups').innerHTML = '';
+      $('reports-empty').hidden = !loadError;
+      $('reports-empty').textContent = loadError + ' Kliknij „Zgłoszenia” w menu, aby spróbować ponownie.';
+      return;
+    }
     var all = sortedReports();
     var status = statusFilter.value;
     var query = search.value.trim().toLowerCase();
@@ -179,7 +211,7 @@ window.App = window.App || {};
     renderOptions(detailStatus, App.config.statuses, report.status);
     $('detail-priority-ai').textContent = 'Asystent proponuje: ' + (report.priorityAi || '–');
     $('detail-title').textContent = App.report.title(report);
-    $('detail-meta').textContent = [report.projectName, report.module].filter(Boolean).join(', ') + '\n' +
+    $('detail-meta').textContent = ([report.projectName, report.module].filter(Boolean).join(', ') || report.file) + '\n' +
       'Klient ' + (report.clientId || '–') + ', ' + App.report.formatDate(report.createdAt) + ', rozmowa ' + App.report.formatDuration(report.durationSec);
     $('detail-preview').innerHTML = App.report.toDocument(report, 'manager');
   }
@@ -198,15 +230,23 @@ window.App = window.App || {};
     $('tab-reports').scrollTop = 0;
   }
 
-  // Zmiana priorytetu lub statusu – zapis od razu, raport .md generowany na nowo.
+  // Zmiana priorytetu lub statusu – od razu zapisuje plik .md na serwerze.
   function updateSelected(changes, info) {
-    var report = App.storage.getReport(selectedId);
-    if (!report) return;
-    Object.assign(report, changes);
-    report.markdown = App.report.toMarkdown(report);
-    App.storage.saveReport(report);
-    renderDetail();
-    showDetailMessage(info, 'success');
+    var saved = App.storage.getReport(selectedId);
+    if (!saved) return;
+    var report = Object.assign({}, saved, changes);
+    if (report.fields) report.markdown = App.report.toMarkdown(report); // treści wgranej ręcznie nie zmieniamy
+    var id = report.id;
+    renderOptions(detailPriority, App.config.priorities, report.priority);
+    renderOptions(detailStatus, App.config.statuses, report.status);
+    // Kolejna zmiana dopiero po zapisie – inaczej nadpisałaby tę.
+    detailView.querySelectorAll('.opt').forEach(function (b) { b.disabled = true; });
+    showDetailMessage('Zapisywanie…');
+    App.storage.saveReport(report)
+      .then(function () { if (selectedId === id) { renderDetail(); showDetailMessage(info, 'success'); } })
+      .catch(function (err) {
+        if (selectedId === id) { renderDetail(); showDetailMessage('Zmiana nie została zapisana. ' + err.message, 'error'); }
+      });
   }
 
   function copyText(text) {
@@ -273,10 +313,13 @@ window.App = window.App || {};
 
   $('btn-detail-delete').addEventListener('click', function () {
     var report = App.storage.getReport(selectedId);
-    if (!report || !confirm('Usunąć zgłoszenie ' + report.clientId + ' (' + report.projectName + ')? Tego nie da się cofnąć.')) return;
-    App.storage.deleteReport(selectedId);
-    selectedId = null;
-    renderReports();
+    if (!report || !confirm('Usunąć zgłoszenie: ' + App.report.title(report) + '? Plik zostanie trwale usunięty z serwera.')) return;
+    var button = this;
+    button.disabled = true;
+    App.storage.deleteReport(report.id)
+      .then(function () { if (selectedId === report.id) selectedId = null; renderReports(); })
+      .catch(function (err) { showDetailMessage('Nie udało się usunąć zgłoszenia. ' + err.message, 'error'); })
+      .finally(function () { button.disabled = false; });
   });
 
   $('btn-export').addEventListener('click', function () {
@@ -292,20 +335,17 @@ window.App = window.App || {};
     if (!file) return;
     var reader = new FileReader();
     reader.onload = function () {
-      try {
-        var count = App.storage.importReports(reader.result);
-        renderReports();
-        alert('Zaimportowano zgłoszenia: ' + count + '.');
-      } catch (err) {
-        alert('Nie udało się zaimportować pliku: ' + err.message);
-      }
+      App.storage.importReports(reader.result)
+        .then(function (count) { alert('Zaimportowano zgłoszenia: ' + count + '.'); })
+        .catch(function (err) { alert('Nie udało się zaimportować pliku: ' + err.message); })
+        .then(renderReports);
     };
     reader.readAsText(file, 'utf-8');
   });
 
-  // Zgłoszenie zatwierdzone w czacie w innej karcie – odśwież listę.
-  window.addEventListener('storage', function (e) {
-    if (e.key === null || e.key.indexOf('zgl_') === 0) renderReports();
+  // Powrót do karty – mogły dojść nowe zgłoszenia.
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) refresh();
   });
 
   App.ui.fillIcons();
@@ -313,6 +353,6 @@ window.App = window.App || {};
   App.gemini.isConfigured().then(function (ok) {
     keyStatus.textContent = ok ? 'Klucz jest ustawiony na serwerze.' : 'Brak klucza na serwerze albo serwer nie odpowiada.';
   });
-  renderReports();
+  refresh();
   showTab();
 })();
