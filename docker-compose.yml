@@ -17,7 +17,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
+    mem_limit: ${AGENTAI_MEM:-160m}       # na serwerze wartość z limity.env w repo mikrus
+    memswap_limit: ${AGENTAI_MEM:-160m}
     networks: [web]              # bez publikowania portów – dostęp ma tylko Caddy
 networks:
   web:
